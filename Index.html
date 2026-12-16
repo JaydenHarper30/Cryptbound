@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#171326">
+<title>CRYPTBOUND | The Endless Descent</title>
+<style>
+:root{color-scheme:dark;--bg:#11101a;--panel:#1c1929;--line:#39334e;--text:#f5f0ff;--muted:#aaa1bd;--accent:#9470dc}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#29203e,#11101a 65%);color:var(--text);font:16px system-ui,sans-serif;min-height:100vh}
+main{width:min(760px,100%);margin:auto;padding:22px 14px 40px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.brand{font-size:26px;font-weight:950;letter-spacing:2px}.sub,.muted{color:var(--muted);font-size:12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}.stat,.panel{background:#1c1929;border:1px solid var(--line);border-radius:13px;padding:11px}.stat small{display:block;color:var(--muted);font-size:11px}.stat b{font-size:17px}
+.boardwrap{padding:10px}.boardhead{display:flex;justify-content:space-between;margin:0 2px 9px;color:var(--muted);font-size:12px}canvas{display:block;width:100%;max-width:520px;margin:auto;aspect-ratio:1;background:#12101d;border-radius:8px;image-rendering:pixelated;touch-action:manipulation}
+.status{display:flex;justify-content:space-between;gap:10px;margin:9px 2px 0;font-size:12px;color:var(--muted)}
+.controls{display:flex;flex-direction:column;align-items:center;gap:5px;margin:14px 0}.padrow{display:flex;gap:5px}.btn{background:#282339;color:var(--text);border:1px solid #4b4263;border-radius:10px;padding:11px 14px;font-weight:700;cursor:pointer}.btn:hover{border-color:#a68ae3}.btn:disabled{opacity:.4;cursor:not-allowed}.pad{width:58px;height:47px;padding:4px;font-size:20px}.primary{background:#7049b5;border-color:#a17bdf}.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.panel{margin-top:12px}.panel h2{font-size:14px;margin:0 0 8px}.log{font-size:13px;color:var(--muted);display:grid;gap:4px;min-height:70px}
+#event{border-color:#9270cf;background:#211b32}.hidden{display:none!important}.choices{display:grid;gap:8px}.shopitem{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;width:100%;padding:12px}.shopitem span:first-child{min-width:0}.shopitem small{display:block;color:var(--muted);font-weight:400;margin-top:3px}.price{white-space:nowrap;color:#f1cf75}
+footer{text-align:center;color:var(--muted);font-size:11px;margin-top:18px}
+@media(max-width:420px){main{padding:14px 10px 30px}.brand{font-size:22px}.stat{padding:8px}.stat b{font-size:14px}.pad{width:54px}}
+</style>
+</head>
+<body><main>
+<header class="top"><div><div class="brand">⚔ CRYPTBOUND</div><div class="sub">THE ENDLESS DESCENT · WEB BUILD 0.2</div></div><div class="sub" style="text-align:right">RUN SEED<br><b id="seed">--------</b></div></header>
+<section class="stats">
+<div class="stat"><small>FLOOR</small><b id="floor">1</b></div><div class="stat"><small>HEALTH</small><b id="hp">❤️ 30/30</b></div><div class="stat"><small>GOLD</small><b id="gold">🪙 0</b></div><div class="stat"><small>KILLS</small><b id="kills">0</b></div>
+</section>
+<section class="panel boardwrap"><div class="boardhead"><span>DUNGEON</span><span id="room">ROOM 01</span></div><canvas id="board" width="440" height="440" aria-label="Top-down dungeon map"></canvas><div class="status"><span id="status">Defeat every enemy to unlock the portal.</span><span id="enemycount">Enemies: 3</span></div></section>
+<section id="event" class="panel hidden" aria-live="polite"><h2 id="eventtitle"></h2><p id="eventdesc" class="muted"></p><div id="eventchoices" class="choices"></div></section>
+<div class="controls"><div class="sub">MOVE · WASD / ARROW KEYS</div><button class="btn pad" data-dir="0,-1" aria-label="Move up">▲</button><div class="padrow"><button class="btn pad" data-dir="-1,0" aria-label="Move left">◀</button><button class="btn pad" data-dir="0,1" aria-label="Move down">▼</button><button class="btn pad" data-dir="1,0" aria-label="Move right">▶</button></div></div>
+<div class="actions"><button class="btn" id="potion">🧪 Potion (<span id="potions">1</span>)</button><button class="btn" id="wait">🛡️ Wait / Defend</button></div>
+<section class="panel"><h2>⚔ ADVENTURE LOG</h2><div id="log" class="log" aria-live="polite"></div></section>
+<div class="actions" style="margin-top:10px"><button class="btn primary" id="restart">↻ New Run</button><button class="btn" id="help">How to play</button></div>
+<section id="helpbox" class="panel hidden"><h2>How to play</h2><div class="muted">Move one tile per turn. Walk into enemies to attack. Enemies move after your turn. Collect coins, gems and potions. Defeat all enemies to unlock the portal. Merchants appear randomly between floors. Gold and run upgrades reset when you die.</div></section>
+<footer>CRYPTBOUND · A SMALL INDIE GAME PROTOTYPE</footer>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),canvas=$('board'),ctx=canvas.getContext('2d'),N=11,T=40;
+let g,r,logs=[],locked=false;
+const catalog=[
+{id:'health',icon:'❤️',name:'Health Potion',price:15,desc:'Restore up to 15 HP immediately.'},
+{id:'strength',icon:'💪',name:'Strength Potion',price:30,desc:'Your next 3 attacks deal +3 damage.'},
+{id:'iron',icon:'🛡️',name:'Iron Skin',price:35,desc:'Reduce incoming damage by 2 for this run.'},
+{id:'heart',icon:'💗',name:'Heart Container',price:50,desc:'+10 maximum HP and restore 10 HP.'},
+{id:'magnet',icon:'🧲',name:'Gold Magnet',price:40,desc:'Double gold collected for this run.'},
+{id:'blade',icon:'⚔️',name:'Sharpened Blade',price:60,desc:'+3 permanent attack damage for this run.'}
+];
+function say(s){logs.unshift(s);logs=logs.slice(5);$('log').innerHTML=logs.map(x=>'<div>• '+x+'</div>').join('')}
+function show(title,desc,buttons){locked=true;$('event').classList.remove('hidden');$('eventtitle').textContent=title;$('eventdesc').textContent=desc;$('eventchoices').replaceChildren();buttons.forEach(item=>{let b=document.createElement('button');b.className='btn shopitem '+(item.cls||'');b.disabled=!!item.disabled;let label=document.createElement('span');label.innerHTML='<b>'+item.text+'</b>'+(item.detail?'<small>'+item.detail+'</small>':'');b.append(label);if(item.price){let p=document.createElement('b');p.className='price';p.textContent=item.price+' gold';b.append(p)}b.onclick=item.fn;$('eventchoices').append(b)})}
+function hide(){locked=false;$('event').classList.add('hidden')}
+function start(){let s=Math.floor(Math.random()*99999999);g={seed:s,floor:1,hp:30,max:30,gold:0,kills:0,potions:1,damage:5,bonus:0,iron:false,magnet:false,up:[],x:1,y:1,dead:false};r=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296};logs=[];hide();generate();say('You enter the crypt. Find the portal and survive.');render()}
+function generate(){
+g.map=Array.from({length:N},(_,y)=>Array.from({length:N},(_,x)=>x===0||y===0||x===10||y===10?1:0));
+for(let i=0;i<10;i++){let x=2+Math.floor(r()*8),y=2+Math.floor(r()*8);g.map[y][x]=1}
+g.map[1][1]=0;g.map[9][9]=0;g.x=1;g.y=1;g.exit=false;g.enemies=[];let count=Math.min(2+g.floor,9);
+for(let i=0;i<count;i++){let x,y,k=0;do{x=2+Math.floor(r()*8);y=2+Math.floor(r()*8);k++}while((g.map[y][x]||g.enemies.some(e=>e.x===x&&e.y===y))&&k<100);if(k<100){let hp=7+Math.floor(g.floor/2)*3;g.enemies.push({x,y,hp,max:hp,dmg:3+Math.floor(g.floor/2),type:r()<.5?'👹':'🦇'})}}
+g.items=[];for(let i=0;i<7;i++){let x,y,k=0;do{x=2+Math.floor(r()*8);y=2+Math.floor(r()*8);k++}while((g.map[y][x]||g.enemies.some(e=>e.x===x&&e.y===y)||g.items.some(e=>e.x===x&&e.y===y))&&k<100);if(k<100)g.items.push({x,y,type:i<4?'🪙':i===4?'🧪':'💎'})}
+$('room').textContent='ROOM '+String(g.floor).padStart(2,'0')}
+function render(){
+ctx.clearRect(0,0,440,440);
+for(let y=0;y<N;y++)for(let x=0;x<N;x++){let px=x*T,py=y*T;ctx.fillStyle=g.map[y][x]?'#302c40':((x+y)%2?'#302e41':'#29273a');ctx.fillRect(px,py,T,T);if(g.map[y][x]){ctx.fillStyle='#494258';ctx.fillRect(px+3,py+3,34,4)}}
+function emoji(x,y,v){ctx.font='26px serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(v,x*T+20,y*T+21)}
+emoji(9,9,g.exit?'🌀':'🔒');g.items.forEach(i=>emoji(i.x,i.y,i.type));g.enemies.forEach(e=>{emoji(e.x,e.y,e.type);ctx.fillStyle='#170f20';ctx.fillRect(e.x*T+5,e.y*T+4,30,4);ctx.fillStyle='#e65c78';ctx.fillRect(e.x*T+5,e.y*T+4,30*e.hp/e.max,4)});emoji(g.x,g.y,'🧙');
+$('floor').textContent=g.floor;$('hp').textContent='❤️ '+g.hp+'/'+g.max;$('gold').textContent='🪙 '+g.gold;$('kills').textContent=g.kills;$('potions').textContent=g.potions;$('seed').textContent=String(g.seed).padStart(8,'0');$('enemycount').textContent='Enemies: '+g.enemies.length;$('status').textContent=g.exit?'🌀 Portal unlocked!':'Defeat all enemies to unlock the portal.';$('potion').disabled=g.dead||!g.potions||g.hp===g.max||locked}
+function collect(){let i=g.items.find(i=>i.x===g.x&&i.y===g.y);if(!i)return;if(i.type==='🪙'){let n=g.magnet?4:2;g.gold+=n;say('Collected '+n+' gold.')}if(i.type==='💎'){let n=g.magnet?24:12;g.gold+=n;say('Rare gem! +'+n+' gold!')}if(i.type==='🧪'){g.potions++;say('Potion collected!')}g.items=g.items.filter(v=>v!==i)}
+function move(dx,dy){if(g.dead||locked)return;let x=g.x+dx,y=g.y+dy;if(x<0||y<0||x>=N||y>=N||g.map[y][x]){say('A wall blocks your path.');return}let e=g.enemies.find(e=>e.x===x&&e.y===y);if(e){let d=g.damage+(g.bonus>0?3:0);if(g.bonus>0)g.bonus--;e.hp-=d;say('You attack for '+d+' damage.');if(e.hp<=0){g.enemies=g.enemies.filter(v=>v!==e);g.kills++;g.gold+=3;say('Enemy defeated! +3 gold.');if(g.up.includes('vamp'))g.hp=Math.min(g.max,g.hp+2)}}else{g.x=x;g.y=y;collect();if(x===9&&y===9){if(g.exit){floorClear();return}else say('The portal is sealed!')}}enemyTurn();render()}
+function enemyTurn(){for(let e of [...g.enemies]){let dx=g.x-e.x,dy=g.y-e.y,d=Math.abs(dx)+Math.abs(dy);if(d===1){let hit=Math.max(1,e.dmg-(g.iron?2:0)-(g.up.includes('boots')?1:0));g.hp-=hit;say('An enemy hits you for '+hit+'!')}else if(d<7){let opts=Math.abs(dx)>=Math.abs(dy)?[[Math.sign(dx),0],[0,Math.sign(dy)]]:[[0,Math.sign(dy)],[Math.sign(dx),0]];for(let[a,b]of opts)if((a||b)&&!g.map[e.y+b][e.x+a]&&!(g.x===e.x+a&&g.y===e.y+b)&&!g.enemies.some(o=>o!==e&&o.x===e.x+a&&o.y===e.y+b)){e.x+=a;e.y+=b;break}}}g.exit=g.enemies.length===0;if(g.hp<=0){g.hp=0;death()}}
+function floorClear(){g.floor++;g.hp=Math.min(g.max,g.hp+5);generate();render();say('Floor cleared! +5 HP.');if(r()<.45)merchant();else upgrade()}
+function merchant(){
+say('The Wandering Merchant has appeared!');let stock=catalog.map(x=>({...x}));
+function shop(){show('🏪 WANDERING MERCHANT','A rare encounter! You have '+g.gold+' gold. Choose carefully.',[
+...stock.map(item=>({text:item.icon+' '+item.name,detail:item.desc,price:item.price,disabled:g.gold<item.price,fn:()=>{g.gold-=item.price;
+if(item.id==='health'){let n=Math.min(15,g.max-g.hp);g.hp+=n;say('Health Potion restored '+n+' HP.')}
+if(item.id==='strength'){g.bonus+=3;say('Strength Potion: next three attacks gain +3 damage.')}
+if(item.id==='iron'){g.iron=true;say('Iron Skin activated.')}
+if(item.id==='heart'){g.max+=10;g.hp=Math.min(g.max,g.hp+10);say('Heart Container acquired!')}
+if(item.id==='magnet'){g.magnet=true;say('Gold Magnet activated!')}
+if(item.id==='blade'){g.damage+=3;say('Sharpened Blade acquired!')}
+stock=stock.filter(x=>x.id!==item.id);render();if(stock.length)shop();else{hide();upgrade()}}})),
+{text:'Leave shop and continue →',cls:'primary',fn:()=>{hide();upgrade()}}
+])}shop()}
+const upgrades=[['🛡️ Iron Heart','Increase max HP by 10 and heal 10.','heart'],['⚔️ Heavy Blade','Permanently +2 attack damage.','blade'],['🩸 Vampiric Edge','Recover 2 HP after defeating an enemy.','vamp'],['🍀 Lucky Charm','Find extra gold in treasure rooms.','luck'],['👢 Swift Boots','Reduce enemy damage by 1.','boots'],['🧪 Alchemist','Potions restore 12 extra HP.','alchemy']];
+function upgrade(){let pool=upgrades.filter(x=>!g.up.includes(x[2]));if(!pool.length){hide();render();return}let picks=[];while(picks.length<Math.min(3,pool.length)){picks.push(pool.splice(Math.floor(r()*pool.length),1)[0])}show('✨ CHOOSE AN UPGRADE','Choose one before descending.',picks.map(c=>({text:c[0],detail:c[1],fn:()=>{g.up.push(c[2]);if(c[2]==='heart'){g.max+=10;g.hp=Math.min(g.max,g.hp+10)}if(c[2]==='blade')g.damage+=2;say('Upgrade acquired: '+c[0]);hide();render()}})))}
+function death(){g.dead=true;let score=g.floor*100+g.kills*20+g.gold;show('💀 RUN OVER','Floor '+g.floor+' · '+g.kills+' kills · '+g.gold+' gold · Score '+score,[{text:'↻ Start a new run',cls:'primary',fn:start}]);say('The crypt claims another adventurer.')}
+function potion(){if(g.dead||locked||!g.potions||g.hp===g.max)return;g.potions--;let amount=15+(g.up.includes('alchemy')?12:0),n=Math.min(amount,g.max-g.hp);g.hp+=n;say('Potion restores '+n+' HP.');enemyTurn();render()}
+$('potion').onclick=potion;$('wait').onclick=()=>{if(!locked&&!g.dead){say('You brace yourself.');enemyTurn();render()}};$('restart').onclick=start;$('help').onclick=()=>$('helpbox').classList.toggle('hidden');
+document.querySelectorAll('[data-dir]').forEach(b=>b.onclick=()=>move(...b.dataset.dir.split(',').map(Number)));
+document.addEventListener('keydown',e=>{if(locked||g.dead||/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;let m={ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1],ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0]}[e.key];if(m){e.preventDefault();move(...m)}});
+start();
+})();
+</script></body></html>
